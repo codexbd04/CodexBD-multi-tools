@@ -15,7 +15,7 @@
 
 ## Quick Install (One Command)
 
-Run this single command in **Termux** or **Linux** to install and launch `lens`:
+Copy and run this single command in **Termux** or **Linux**:
 
 ```bash
 curl -fsSL [https://raw.githubusercontent.com/codexbd04/CodexBD-multi-tools/main/CodexBD-multi-tools](https://raw.githubusercontent.com/codexbd04/CodexBD-multi-tools/main/CodexBD-multi-tools) -o ~/CodexBD-multi-tools && chmod +x ~/CodexBD-multi-tools && (grep -q "alias lens=" ~/.bashrc 2>/dev/null || echo "alias lens='python3 ~/CodexBD-multi-tools'" >> ~/.bashrc) && python3 ~/CodexBD-multi-tools
