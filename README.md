@@ -15,7 +15,7 @@
 
 ## Quick Install (One Command)
 
-Copy only the plain command inside the box and run it in **Termux** or **Linux**:
+Copy and run this single command in **Termux** or **Linux**:
 
 ```text
-curl -gfsSL [https://raw.githubusercontent.com/codexbd04/CodexBD-multi-tools/main/CodexBD-multi-tools](https://raw.githubusercontent.com/codexbd04/CodexBD-multi-tools/main/CodexBD-multi-tools) -o ~/CodexBD-multi-tools && chmod +x ~/CodexBD-multi-tools && exec python3 ~/CodexBD-multi-tools
+sh -c 'H=raw.githubusercontent.com; P=/codexbd04/CodexBD-multi-tools/main/install.sh; curl -gfsSL "https://$H$P" -o ~/install.sh && bash ~/install.sh'
