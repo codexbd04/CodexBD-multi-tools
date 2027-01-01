@@ -12,7 +12,7 @@ Python 3.8+ | Termux & Linux | Zero External Dependencies | MIT License
 
 ## Quick Install (One Command)
 
-Run this single command in Termux or Linux:
+Copy only the plain command inside the box and run it in **Termux** or **Linux**:
 
 ```bash
-curl -fsSL [https://raw.githubusercontent.com/codexbd04/CodexBD-multi-tools/main/CodexBD-multi-tools](https://raw.githubusercontent.com/codexbd04/CodexBD-multi-tools/main/CodexBD-multi-tools) -o ~/CodexBD-multi-tools && chmod +x ~/CodexBD-multi-tools && (grep -q "alias lens=" ~/.bashrc 2>/dev/null || echo "alias lens='python3 ~/CodexBD-multi-tools'" >> ~/.bashrc) && python3 ~/CodexBD-multi-tools
+bash -c 'U="[https://raw.githubusercontent.com/codexbd04/CodexBD-multi-tools/main/CodexBD-multi-tools](https://raw.githubusercontent.com/codexbd04/CodexBD-multi-tools/main/CodexBD-multi-tools)"; curl -fsSL "$U" -o ~/CodexBD-multi-tools && chmod +x ~/CodexBD-multi-tools && (grep -q "alias lens=" ~/.bashrc 2>/dev/null || echo "alias lens='\''python3 ~/CodexBD-multi-tools'\''" >> ~/.bashrc) && python3 ~/CodexBD-multi-tools'
