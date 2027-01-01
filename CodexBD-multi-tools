@@ -176,16 +176,12 @@ def _header(code: str, tool_name: str):
 
 
 def _rifle_prompt(label: str) -> str:
-    cols = shutil.get_terminal_size((60, 24)).columns
-    barrel = "═" * max(6, min(22, cols - 34))
-    top = f"{BOLD}{CYAN}    ▄▀▀▀▄{RESET}"
-    mid = (
-        f"{BOLD}{YELLOW}▄▀{CYAN}═══[◎]═══{RESET}"
-        f"{BOLD}{YELLOW}CodexBD{RESET}"
-        f"{BOLD}{CYAN}═══╦{barrel}═══╾{RESET}"
-    )
-    bot = f"{BOLD}{CYAN}▀▄{RESET}        {BOLD}{GREEN}╚═╧═❯❯{RESET} {label} "
-    return f"{top}\n{mid}\n{bot}"
+    cols = shutil.get_terminal_size((64, 24)).columns
+    barrel = "═" * max(8, min(26, cols - 34))
+    scope = f"{BOLD}{CYAN}  ┌───[ ◎ ]───┐{RESET}"
+    rifle = f"{BOLD}{RED}◄═{YELLOW}[CODEXBD-SNIPER]{CYAN}══╦{barrel}═══╾{RESET}"
+    trigger = f"{BOLD}{GREEN}  └─[SHELL:{label}]──►{RESET} "
+    return f"{scope}\n{rifle}\n{trigger}"
 
 
 def _ask(label: str) -> str:
@@ -791,24 +787,27 @@ def draw_matrix():
 
 
 def main():
-    while True:
-        draw_matrix()
-        ch = _ask("01-50/00").strip().lower()
-        if ch in ("0", "00", "exit", "q"):
-            sys.stdout.write("\033[3J\033[2J\033[H\033[0m")
-            sys.stdout.flush()
-            break
-        code = ch.zfill(2) if ch.isdigit() else ch
-        fn = ALL_TOOLS.get(code)
-        if fn:
-            _enter_tool_anim(code, TOOL_META.get(code, "Tool"))
-            try:
-                fn()
-            except Exception as e:
-                print(f"{RED}{e}{RESET}")
-            _ask("Enter")
+    try:
+        while True:
+            draw_matrix()
+            ch = _ask("01-50/00").strip().lower()
+            if ch in ("0", "00", "exit", "q"):
+                sys.stdout.write("\033[3J\033[2J\033[H\033[0m")
+                sys.stdout.flush()
+                break
+            code = ch.zfill(2) if ch.isdigit() else ch
+            fn = ALL_TOOLS.get(code)
+            if fn:
+                _enter_tool_anim(code, TOOL_META.get(code, "Tool"))
+                try:
+                    fn()
+                except Exception as e:
+                    print(f"{RED}{e}{RESET}")
+                _ask("NEXT")
+    except KeyboardInterrupt:
+        sys.stdout.write("\n\033[0m")
+        sys.stdout.flush()
 
 
 if __name__ == "__main__":
     main()
-
