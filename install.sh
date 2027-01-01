@@ -15,15 +15,25 @@ else
   exit 1
 fi
 
+HOST="raw.githubusercontent.com"
+PATH_PART="/${REPO_USER}/${REPO_NAME}/${BRANCH}/CodexBD-multi-tools"
+URL="https://${HOST}${PATH_PART}"
+
 if [ -f "./CodexBD-multi-tools" ]; then
-  cp "./CodexBD-multi-tools" "$TARGET"
-else
-  HOST="raw.githubusercontent.com"
-  PATH_PART="/${REPO_USER}/${REPO_NAME}/${BRANCH}/CodexBD-multi-tools"
-  if command -v curl >/dev/null 2>&1; then
-    curl -gfsSL "https://${HOST}${PATH_PART}" -o "$TARGET"
+  SRC="$(cd "$(dirname "./CodexBD-multi-tools")" && pwd)/$(basename "./CodexBD-multi-tools")"
+  DST="$(cd "$(dirname "$TARGET")" && pwd)/$(basename "$TARGET")"
+  if [ "$SRC" != "$DST" ]; then
+    cp "$SRC" "$DST"
+  elif command -v curl >/dev/null 2>&1; then
+    curl -gfsSL "$URL" -o "$TARGET"
   elif command -v wget >/dev/null 2>&1; then
-    wget -qO "$TARGET" "https://${HOST}${PATH_PART}"
+    wget -qO "$TARGET" "$URL"
+  fi
+else
+  if command -v curl >/dev/null 2>&1; then
+    curl -gfsSL "$URL" -o "$TARGET"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO "$TARGET" "$URL"
   else
     echo "Install curl or wget first."
     exit 1
@@ -33,7 +43,7 @@ fi
 chmod +x "$TARGET"
 
 BASHRC="$HOME/.bashrc"
-ALIAS_LINE="alias lens='${PY_BIN}$TARGET'"
+ALIAS_LINE="alias lens='${PY_BIN} $TARGET'"
 touch "$BASHRC"
 if ! grep -q "alias lens=" "$BASHRC" 2>/dev/null; then
   printf '\n%s\n' "$ALIAS_LINE" >> "$BASHRC"
