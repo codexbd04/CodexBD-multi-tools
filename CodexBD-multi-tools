@@ -1,1 +1,814 @@
+#!/usr/bin/env python3
+import base64
+import collections
+import datetime
+import hashlib
+import http.client
+import json
+import math
+import os
+import re
+import shutil
+import socket
+import ssl
+import sys
+import time
+import urllib.parse
+import uuid
+import zlib
+
+CYAN = "\033[96m"
+GREEN = "\033[92m"
+RED = "\033[91m"
+YELLOW = "\033[93m"
+MAGENTA = "\033[95m"
+BLUE = "\033[94m"
+BOLD = "\033[1m"
+DIM = "\033[90m"
+RESET = "\033[0m"
+
+BRAND = "CodexBD-multi-tools"
+DEV_NAME = "Khokon Talukdar"
+CONTACT = "https://www.facebook.com/Khokon.talukder.2026"
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+CODEXBD_LOGO = [
+    " ██████╗ ██████╗ ██████╗ ███████╗██╗  ██╗██████╗ ██████╗ ",
+    "██╔════╝██╔═══██╗██╔══██╗██╔════╝╚██╗██╔╝██╔══██╗██╔══██╗",
+    "██║     ██║   ██║██║  ██║█████╗   ╚███╔╝ ██████╔╝██║  ██║",
+    "██║     ██║   ██║██║  ██║██╔══╝   ██╔██╗ ██╔══██╗██║  ██║",
+    "╚██████╗╚██████╔╝██████╔╝███████╗██╔╝ ██╗██████╔╝██████╔╝",
+    " ╚═════╝ ╚═════╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝╚═════╝ ╚═════╝ ",
+]
+
+GUIDES = {
+    "01": ("Scans source files for TODO, FIXME, log, and print flags.", "Enter a folder path (defaults to '.')."),
+    "02": ("Compares key and value type structure between two JSON payloads.", "Enter JSON strings or file paths."),
+    "03": ("Finds circular import pairs across Python files.", "Enter a project folder path (default '.')."),
+    "04": ("Evaluates a regex and prints match count and captured groups.", "Enter the regex pattern, then the text."),
+    "05": ("Compiles Python files to detect syntax errors.", "Enter a folder path to scan."),
+    "06": ("Connects to a TCP port and grabs a service banner.", "Enter host, then port (default 80)."),
+    "07": ("Traces 301/302/307/308 redirect hops for a URL.", "Enter a domain or full URL."),
+    "08": ("Minifies JSON or strips HTML comments and extra whitespace.", "Enter json or html, then text or file path."),
+    "09": ("Checks HTTP HEAD status codes for multiple URLs.", "Enter comma-separated URLs."),
+    "10": ("Measures TCP connection latency in ms across 4 probes.", "Enter host and port (default 443)."),
+    "11": ("Finds high-entropy strings that may be keys or tokens.", "Enter a file path or raw text."),
+    "12": ("Shows added and removed keys between two .env files.", "Enter the first and second env file paths."),
+    "13": ("Decodes a JWT payload and checks the exp timestamp.", "Paste a JWT token."),
+    "14": ("Counts byte size, line count, and blank lines in a file.", "Enter a target file path."),
+    "15": ("Flags non-comment lines missing '=' in a .env file.", "Enter an env file path (default .env)."),
+    "16": ("Lists the largest files in a directory tree.", "Enter a folder path (default '.')."),
+    "17": ("Groups duplicate files by SHA-256 hash.", "Enter a folder path (default '.')."),
+    "18": ("Finds broken or dangling symlinks.", "Enter a folder path (default '.')."),
+    "19": ("Deduplicates and sorts lines into a .unique file.", "Enter an input file path."),
+    "20": ("Lists 0-byte empty files.", "Enter a folder path (default '.')."),
+    "21": ("Inspects CORS and Vary headers via an OPTIONS probe.", "Enter a target URL."),
+    "22": ("Displays the negotiated TLS version and cipher suite.", "Enter a hostname."),
+    "23": ("Fetches and prints /robots.txt for a domain.", "Enter a domain name."),
+    "24": ("Checks TCP OPEN/CLOSED status across a port sequence.", "Enter host and comma/space-separated ports."),
+    "25": ("Checks HSTS, X-Frame-Options, X-Content-Type, and CSP.", "Enter a target URL."),
+    "26": ("Renders an ANSI 256-color swatch grid in the terminal.", "Enter start index 0-230 (default 16)."),
+    "27": ("Generates a URL slug and an 8-char SHA short ID.", "Enter text or a title."),
+    "28": ("Extracts a JSON value using dot-path syntax (e.g. a.0.b).", "Enter JSON or file path, then path."),
+    "29": ("Converts an integer across DEC, HEX, BIN, and OCT.", "Enter a number (0x/0b/0o supported)."),
+    "30": ("Generates 5 random UUID v4 identifiers.", "Press Enter."),
+    "31": ("Encodes (e) or decodes (d) Base64 data.", "Enter e or d, then the data."),
+    "32": ("Percent-encodes (e) or decodes (d) a URL string.", "Enter e or d, then the text."),
+    "33": ("Computes MD5, SHA1, and SHA256 digests.", "Enter input text."),
+    "34": ("Computes CRC32 and Adler32 checksums.", "Enter input text."),
+    "35": ("Converts Hex to ASCII (h) or ASCII to Hex (a).", "Enter h or a, then the value."),
+    "36": ("Counts the most frequent words in text or a file.", "Enter a file path or raw text."),
+    "37": ("Extracts unique IPv4 addresses from text or logs.", "Enter a file path or raw text."),
+    "38": ("Extracts email addresses and URLs from text.", "Enter a file path or raw text."),
+    "39": ("Prints lines from a start line to an end line.", "Enter file path, start, and end line."),
+    "40": ("Trims trailing whitespace from every line in a file.", "Enter a file path."),
+    "41": ("Resolves DNS A/AAAA addresses for a host.", "Enter a hostname."),
+    "42": ("Performs a reverse PTR lookup for an IP address.", "Enter an IP address."),
+    "43": ("Scans common TCP ports for OPEN status.", "Enter host (default 127.0.0.1)."),
+    "44": ("Estimates usable host count for a CIDR prefix.", "Enter prefix length (e.g. 24)."),
+    "45": ("Prints the local hostname and current process PID.", "Press Enter."),
+    "46": ("Filters and displays environment variables.", "Enter filter text (blank for all)."),
+    "47": ("Audits PATH entries for existing vs missing directories.", "Press Enter."),
+    "48": ("Reports free storage space (MB) for the home directory.", "Press Enter."),
+    "49": ("Shows the Python version and loaded module count.", "Press Enter."),
+    "50": ("Displays the current Unix epoch and UTC ISO timestamp.", "Press Enter."),
+}
+
+
+def _vlen(s: str) -> int:
+    return len(ANSI_RE.sub("", s))
+
+
+def _clip(s: str, width: int) -> str:
+    if width <= 0:
+        return ""
+    out, vis, i, n = [], 0, 0, len(s)
+    while i < n:
+        m = ANSI_RE.match(s, i)
+        if m:
+            out.append(m.group(0))
+            i = m.end()
+            continue
+        if vis >= width:
+            break
+        out.append(s[i])
+        vis += 1
+        i += 1
+    out.append(RESET)
+    return "".join(out)
+
+
+def _tty_input(prompt: str) -> str:
+    try:
+        if sys.stdin.isatty():
+            return input(prompt)
+        with open("/dev/tty", "r", encoding="utf-8", errors="ignore") as tty:
+            sys.stdout.write(prompt)
+            sys.stdout.flush()
+            line = tty.readline()
+            if line == "":
+                raise EOFError
+            return line.rstrip("\r\n")
+    except OSError:
+        return input(prompt)
+
+
+def _enter_tool_anim(code: str, tool_name: str):
+    sys.stdout.write("\033[2J\033[H")
+    sys.stdout.flush()
+
+    frames_1 = ["(   )", "(  ·  )", "( ◎   )", "(  ◎  )", "(   ◎ )", "[ ◎◎◎ ]"]
+    for f in frames_1:
+        sys.stdout.write(f"\r{BOLD}{CYAN}[1/3 SCOPE]{RESET}   {YELLOW}{f}{RESET}  {code} :: {tool_name}   ")
+        sys.stdout.flush()
+        time.sleep(0.11)
+    sys.stdout.write("\n")
+    sys.stdout.flush()
+
+    hex_chars = "0123456789ABCDEF"
+    for step in range(1, 9):
+        blk = "".join(hex_chars[(step * 7 + i * 3) % len(hex_chars)] for i in range(16))
+        bar = "█" * step + "░" * (8 - step)
+        sys.stdout.write(f"\r{BOLD}{MAGENTA}[2/3 DECRYPT]{RESET} {GREEN}[{bar}]{RESET} 0x{blk}   ")
+        sys.stdout.flush()
+        time.sleep(0.09)
+    sys.stdout.write("\n")
+    sys.stdout.flush()
+
+    steps = [
+        ("▄▀═══[◎]═══CodexBD═══╦══════════╾", "33%"),
+        ("▄▀═══[◎]═══CodexBD═══╦════■════╾", "67%"),
+        ("▄▀═══[◎]═══CodexBD═══╦══════════▶", "100%"),
+    ]
+    for s, pct in steps:
+        sys.stdout.write(f"\r{BOLD}{YELLOW}[3/3 CHAMBER]{RESET} {CYAN}{s}{RESET} {GREEN}{pct}{RESET}   ")
+        sys.stdout.flush()
+        time.sleep(0.14)
+    sys.stdout.write("\n")
+    sys.stdout.flush()
+
+
+def _header(code: str, tool_name: str):
+    purpose, usage = GUIDES.get(code, ("Standalone diagnostic tool.", "Enter required input."))
+    print(f"\n{BOLD}{CYAN}⛨ [{code}] {tool_name}{RESET}")
+    print(f"  {YELLOW}Purpose:{RESET} {purpose}")
+    print(f"  {GREEN}Usage:{RESET} {usage}")
+
+
+def _rifle_prompt(label: str) -> str:
+    cols = shutil.get_terminal_size((60, 24)).columns
+    barrel = "═" * max(6, min(22, cols - 34))
+    top = f"{BOLD}{CYAN}    ▄▀▀▀▄{RESET}"
+    mid = (
+        f"{BOLD}{YELLOW}▄▀{CYAN}═══[◎]═══{RESET}"
+        f"{BOLD}{YELLOW}CodexBD{RESET}"
+        f"{BOLD}{CYAN}═══╦{barrel}═══╾{RESET}"
+    )
+    bot = f"{BOLD}{CYAN}▀▄{RESET}        {BOLD}{GREEN}╚═╧═❯❯{RESET} {label} "
+    return f"{top}\n{mid}\n{bot}"
+
+
+def _ask(label: str) -> str:
+    return _tty_input(_rifle_prompt(label))
+
+
+def _norm_url(u: str) -> str:
+    u = u.strip()
+    return u if u.startswith(("http://", "https://")) else "https://" + u
+
+
+def _read_text_or_raw(v: str) -> str:
+    return open(v, encoding="utf-8", errors="ignore").read() if os.path.isfile(v) else v
+
+
+def _walk_files(root: str, exts=None):
+    for base, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in (".git", "__pycache__", "node_modules", ".venv")]
+        for fn in files:
+            fp = os.path.join(base, fn)
+            if exts is None or fn.endswith(exts):
+                yield fp
+
+
+def t01_dead_flag_hunter():
+    _header("01", "Dead Flag Hunter")
+    root = _ask("Dir:").strip() or "."
+    rx = re.compile(r"\b(TODO|FIXME|XXX|HACK)\b|console\.log\s*\(|^\s*print\s*\(", re.M | re.I)
+    n = 0
+    for fp in _walk_files(root, (".py", ".js", ".ts", ".jsx", ".tsx", ".sh")):
+        for i, line in enumerate(open(fp, encoding="utf-8", errors="ignore").splitlines(), 1):
+            if rx.search(line):
+                print(f"  {YELLOW}{fp}:{i}{RESET} {line.strip()[:80]}")
+                n += 1
+    print(f"{GREEN}{n}{RESET}")
+
+
+def t02_schema_drift_radar():
+    _header("02", "Schema Drift Radar")
+    def sig(x):
+        if isinstance(x, dict):
+            return {k: sig(v) for k, v in sorted(x.items())}
+        if isinstance(x, list):
+            return ["empty"] if not x else [sig(x[0])]
+        return type(x).__name__
+    a = json.loads(_read_text_or_raw(_ask("A:").strip()))
+    b = json.loads(_read_text_or_raw(_ask("B:").strip()))
+    sa, sb = sig(a), sig(b)
+    print(f"{GREEN}OK{RESET}" if sa == sb else f"{RED}DRIFT{RESET}\n{json.dumps(sa)}\n{json.dumps(sb)}")
+
+
+def t03_import_cycle_mapper():
+    _header("03", "Import Cycle Mapper")
+    root = _ask("Dir:").strip() or "."
+    mods, g = {}, {}
+    for fp in _walk_files(root, (".py",)):
+        m = os.path.splitext(os.path.relpath(fp, root))[0].replace(os.sep, ".")
+        mods[m], g[m] = fp, set()
+    rx = re.compile(r"^\s*(?:from\s+([A-Za-z0-9_\.]+)\s+import|import\s+([A-Za-z0-9_\.]+))", re.M)
+    for m, fp in mods.items():
+        for match in rx.finditer(open(fp, encoding="utf-8", errors="ignore").read()):
+            tgt = (match.group(1) or match.group(2) or "").split(".")[0]
+            if tgt in g and tgt != m:
+                g[m].add(tgt)
+    cyc = sorted({tuple(sorted((a, b))) for a, ds in g.items() for b in ds if a in g.get(b, set())})
+    for a, b in cyc:
+        print(f"  {RED}{a} <-> {b}{RESET}")
+    if not cyc:
+        print(f"{GREEN}0{RESET}")
+
+
+def t04_regex_group_xray():
+    _header("04", "Regex Group X-Ray")
+    pat = _ask("Regex:")
+    txt = _ask("Text:")
+    ms = list(re.finditer(pat, txt))
+    print(f"{GREEN}{len(ms)}{RESET}")
+    for i, m in enumerate(ms[:20], 1):
+        print(f"  {CYAN}{i}:{RESET} {m.groupdict() or m.groups() or m.group(0)}")
+
+
+def t05_syntax_gate_py():
+    _header("05", "Syntax Gate PY")
+    root = _ask("Dir:").strip() or "."
+    err = 0
+    for fp in _walk_files(root, (".py",)):
+        try:
+            compile(open(fp, encoding="utf-8", errors="ignore").read(), fp, "exec")
+        except SyntaxError as e:
+            print(f"  {RED}{fp}:{e.lineno}{RESET} {e.msg}")
+            err += 1
+    print(f"{GREEN}{err}{RESET}")
+
+
+def t06_banner_grabber_lite():
+    _header("06", "Banner Grabber Lite")
+    host = _ask("Host:").strip()
+    port = int((_ask("Port:").strip() or "80"))
+    try:
+        with socket.create_connection((host, port), timeout=5) as s:
+            s.settimeout(2)
+            if port in (80, 8080, 8000):
+                s.sendall(f"HEAD / HTTP/1.0\r\nHost: {host}\r\n\r\n".encode())
+            try:
+                print(s.recv(1024).decode("utf-8", errors="replace").strip())
+            except socket.timeout:
+                print(f"{DIM}timeout{RESET}")
+    except Exception as e:
+        print(f"{RED}{e}{RESET}")
+
+
+def t07_redirect_chain_xray():
+    _header("07", "Redirect Chain X-Ray")
+    cur = _norm_url(_ask("URL:"))
+    for h in range(1, 11):
+        p = urllib.parse.urlparse(cur)
+        cls = http.client.HTTPSConnection if p.scheme == "https" else http.client.HTTPConnection
+        try:
+            c = cls(p.hostname, p.port or (443 if p.scheme == "https" else 80), timeout=8)
+            c.request("HEAD", (p.path or "/") + (("?" + p.query) if p.query else ""), headers={"Host": p.netloc, "User-Agent": BRAND})
+            r = c.getresponse()
+            loc = r.getheader("Location")
+            print(f"  {CYAN}{h}:{RESET} {r.status} {cur}")
+            c.close()
+            if r.status in (301, 302, 303, 307, 308) and loc:
+                cur = urllib.parse.urljoin(cur, loc)
+            else:
+                break
+        except Exception as e:
+            print(f"{RED}{e}{RESET}")
+            break
+
+
+def t08_payload_shrinker():
+    _header("08", "Payload Shrinker")
+    mode = (_ask("json/html:").strip().lower() or "json")
+    src = _read_text_or_raw(_ask("Input:").strip())
+    b = len(src.encode())
+    out = re.sub(r">\s+<", "><", re.sub(r"<!--.*?-->", "", src, flags=re.S)).strip() if mode == "html" else json.dumps(json.loads(src), separators=(",", ":"), ensure_ascii=False)
+    print(f"{GREEN}{b}B -> {len(out.encode())}B{RESET}\n{out}")
+
+
+def t09_http_status_probe():
+    _header("09", "HTTP Status Probe")
+    for u in [x.strip() for x in _ask("URLs:").split(",") if x.strip()]:
+        url = _norm_url(u)
+        p = urllib.parse.urlparse(url)
+        cls = http.client.HTTPSConnection if p.scheme == "https" else http.client.HTTPConnection
+        try:
+            c = cls(p.hostname, p.port or (443 if p.scheme == "https" else 80), timeout=6)
+            c.request("HEAD", p.path or "/", headers={"Host": p.netloc, "User-Agent": BRAND})
+            r = c.getresponse()
+            print(f"  {GREEN}{r.status}{RESET} {url}")
+            c.close()
+        except Exception as e:
+            print(f"  {RED}ERR{RESET} {url} {e}")
+
+
+def t10_latency_ping_x():
+    _header("10", "Latency Ping X")
+    host = _ask("Host:").strip()
+    port = int((_ask("Port:").strip() or "443"))
+    for i in range(1, 5):
+        t0 = time.time()
+        try:
+            with socket.create_connection((host, port), timeout=5):
+                print(f"  {GREEN}{i}: {(time.time()-t0)*1000:.1f} ms{RESET}")
+        except Exception as e:
+            print(f"  {RED}{i}: {e}{RESET}")
+
+
+def t11_entropy_key_scout():
+    _header("11", "Entropy Key Scout")
+    txt = _read_text_or_raw(_ask("Input:").strip())
+    for tok in sorted(set(re.findall(r"[A-Za-z0-9_\-]{18,}", txt))):
+        ent = -sum((tok.count(c) / len(tok)) * math.log2(tok.count(c) / len(tok)) for c in set(tok))
+        if ent >= 4.2:
+            print(f"  {RED}{ent:.2f}{RESET} {tok[:8]}...{tok[-4:]}")
+
+
+def t12_env_key_diff():
+    _header("12", "Env Key Diff")
+    f1, f2 = _ask("F1:").strip(), _ask("F2:").strip()
+    k1 = {l.split("=", 1)[0].strip() for l in open(f1) if "=" in l and not l.strip().startswith("#")}
+    k2 = {l.split("=", 1)[0].strip() for l in open(f2) if "=" in l and not l.strip().startswith("#")}
+    print(f"{YELLOW}-{RESET} {sorted(k1-k2)}\n{CYAN}+{RESET} {sorted(k2-k1)}")
+
+
+def t13_jwt_expiry_check():
+    _header("13", "JWT Expiry Check")
+    parts = _ask("JWT:").strip().split(".")
+    p = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)).decode())
+    print(json.dumps(p, indent=2))
+    if "exp" in p:
+        exp = datetime.datetime.fromtimestamp(p["exp"], tz=datetime.timezone.utc)
+        now = datetime.datetime.now(tz=datetime.timezone.utc)
+        print(f"{RED}EXPIRED{RESET}" if now > exp else f"{GREEN}ACTIVE{RESET}", exp.isoformat())
+
+
+def t14_secret_noise_meter():
+    _header("14", "Secret Noise Meter")
+    fp = _ask("File:").strip()
+    data = open(fp, "rb").read()
+    lines = data.splitlines()
+    print(f"{len(data)}B {len(lines)}L {sum(1 for l in lines if not l.strip())}B")
+
+
+def t15_dotenv_lint():
+    _header("15", "Dotenv Lint")
+    fp = _ask("File:").strip() or ".env"
+    for i, l in enumerate(open(fp, encoding="utf-8", errors="ignore").splitlines(), 1):
+        s = l.strip()
+        if s and not s.startswith("#") and "=" not in s:
+            print(f"  {RED}L{i}:{RESET} {s}")
+
+
+def t16_giant_blob_hunt():
+    _header("16", "Giant Blob Hunt")
+    root = _ask("Dir:").strip() or "."
+    rows = sorted(((os.path.getsize(fp), fp) for fp in _walk_files(root)), reverse=True)[:12]
+    for sz, fp in rows:
+        print(f"  {CYAN}{sz:>9}B{RESET} {fp}")
+
+
+def t17_duplicate_hash_radar():
+    _header("17", "Duplicate Hash Radar")
+    root = _ask("Dir:").strip() or "."
+    mp = {}
+    for fp in _walk_files(root):
+        mp.setdefault(hashlib.sha256(open(fp, "rb").read()).hexdigest(), []).append(fp)
+    for g in [v for v in mp.values() if len(v) > 1][:10]:
+        print("  " + " | ".join(g))
+
+
+def t18_broken_symlink_scan():
+    _header("18", "Broken Symlink Scan")
+    root = _ask("Dir:").strip() or "."
+    for base, dirs, files in os.walk(root):
+        for n in dirs + files:
+            p = os.path.join(base, n)
+            if os.path.islink(p) and not os.path.exists(p):
+                print(f"  {RED}{p}{RESET}")
+
+
+def t19_line_dedupe_sort():
+    _header("19", "Line Dedupe Sort")
+    fp = _ask("File:").strip()
+    lines = sorted({l.rstrip("\r\n") for l in open(fp, encoding="utf-8", errors="ignore")})
+    out = fp + ".unique"
+    open(out, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+    print(f"{GREEN}{out}{RESET} {len(lines)}")
+
+
+def t20_empty_file_sweep():
+    _header("20", "Empty File Sweep")
+    root = _ask("Dir:").strip() or "."
+    for fp in _walk_files(root):
+        if os.path.getsize(fp) == 0:
+            print(f"  {YELLOW}{fp}{RESET}")
+
+
+def t21_cors_header_probe():
+    _header("21", "CORS Header Probe")
+    p = urllib.parse.urlparse(_norm_url(_ask("URL:")))
+    cls = http.client.HTTPSConnection if p.scheme == "https" else http.client.HTTPConnection
+    c = cls(p.hostname, p.port or (443 if p.scheme == "https" else 80), timeout=8)
+    c.request("OPTIONS", p.path or "/", headers={"Origin": "https://example.invalid", "Host": p.netloc})
+    r = c.getresponse()
+    for k, v in r.getheaders():
+        if "access-control" in k.lower() or "vary" in k.lower():
+            print(f"  {CYAN}{k}:{RESET} {v}")
+    c.close()
+
+
+def t22_tls_cipher_peek():
+    _header("22", "TLS Cipher Peek")
+    host = _ask("Host:").strip()
+    with socket.create_connection((host, 443), timeout=8) as s:
+        with ssl.create_default_context().wrap_socket(s, server_hostname=host) as ss:
+            print(f"{GREEN}{ss.version()}{RESET} {ss.cipher()}")
+
+
+def t23_robots_sitemap_peek():
+    _header("23", "Robots & Sitemap")
+    host = _ask("Host:").strip().replace("https://", "").strip("/")
+    c = http.client.HTTPSConnection(host, 443, timeout=8)
+    c.request("GET", "/robots.txt", headers={"User-Agent": BRAND})
+    r = c.getresponse()
+    print(f"{GREEN}{r.status}{RESET}")
+    for l in r.read().decode("utf-8", errors="replace").splitlines()[:20]:
+        print(f"  {DIM}{l}{RESET}")
+    c.close()
+
+
+def t24_port_knock_sim():
+    _header("24", "Port Knock Sim")
+    host = _ask("Host:").strip()
+    for p in [int(x) for x in re.findall(r"\d+", _ask("Ports:"))]:
+        try:
+            with socket.create_connection((host, p), timeout=1.5):
+                print(f"  {GREEN}{p} OPEN{RESET}")
+        except Exception:
+            print(f"  {RED}{p} CLOSED{RESET}")
+
+
+def t25_sec_headers_score():
+    _header("25", "Sec Headers Score")
+    p = urllib.parse.urlparse(_norm_url(_ask("URL:")))
+    cls = http.client.HTTPSConnection if p.scheme == "https" else http.client.HTTPConnection
+    c = cls(p.hostname, p.port or (443 if p.scheme == "https" else 80), timeout=8)
+    c.request("HEAD", p.path or "/", headers={"Host": p.netloc, "User-Agent": BRAND})
+    hdrs = {k.lower(): v for k, v in c.getresponse().getheaders()}
+    c.close()
+    for h in ["strict-transport-security", "x-frame-options", "x-content-type-options", "content-security-policy"]:
+        print(f"  {GREEN if h in hdrs else RED}{h}:{RESET} {hdrs.get(h, 'MISSING')}")
+
+
+def t26_ansi_palette_forge():
+    _header("26", "ANSI Palette Forge")
+    st = max(0, min(230, int((_ask("Start:").strip() or "16"))))
+    for r in range(6):
+        print("  " + " ".join(f"\033[48;5;{st+r*6+c}m{st+r*6+c:3d}\033[0m" for c in range(6) if st + r*6 + c < 256))
+
+
+def t27_slug_id_forge():
+    _header("27", "Slug & ID Forge")
+    t = _ask("Text:").strip()
+    print(f"{GREEN}{re.sub(r'[^a-z0-9]+', '-', t.lower()).strip('-')}{RESET} | {CYAN}{hashlib.sha256(t.encode()).hexdigest()[:8]}{RESET}")
+
+
+def t28_json_path_query():
+    _header("28", "JSON Path Query")
+    cur = json.loads(_read_text_or_raw(_ask("JSON:").strip()))
+    for part in [x for x in _ask("Path:").split(".") if x]:
+        cur = cur[int(part)] if (part.isdigit() and isinstance(cur, list)) else cur[part]
+    print(json.dumps(cur, indent=2, ensure_ascii=False))
+
+
+def t29_base_converter_x():
+    _header("29", "Base Converter X")
+    n = int(_ask("Num:").strip(), 0)
+    print(f"DEC:{n} HEX:{hex(n)} BIN:{bin(n)} OCT:{oct(n)}")
+
+
+def t30_uuid_forge():
+    _header("30", "UUID Forge")
+    for _ in range(5):
+        print(f"  {CYAN}{uuid.uuid4()}{RESET}")
+
+
+def t31_b64_xray():
+    _header("31", "Base64 X-Ray")
+    m = _ask("e/d:").strip().lower()
+    s = _ask("Data:").strip()
+    print(base64.b64encode(s.encode()).decode() if m == "e" else base64.b64decode(s).decode(errors="replace"))
+
+
+def t32_url_codec_x():
+    _header("32", "URL Codec X")
+    m = _ask("e/d:").strip().lower()
+    s = _ask("Text:")
+    print(urllib.parse.quote(s) if m == "e" else urllib.parse.unquote(s))
+
+
+def t33_multi_hash_x():
+    _header("33", "Multi Hash X")
+    b = _ask("Text:").encode()
+    print(f"MD5   :{hashlib.md5(b).hexdigest()}\nSHA1  :{hashlib.sha1(b).hexdigest()}\nSHA256:{hashlib.sha256(b).hexdigest()}")
+
+
+def t34_crc_checksum_x():
+    _header("34", "CRC Checksum X")
+    b = _ask("Text:").encode()
+    print(f"CRC32 :{zlib.crc32(b):08x}\nADLER :{zlib.adler32(b):08x}")
+
+
+def t35_hex_ascii_flip():
+    _header("35", "Hex ASCII Flip")
+    m = _ask("h/a:").strip().lower()
+    s = _ask("Val:").strip()
+    print(bytes.fromhex(s).decode(errors="replace") if m == "h" else s.encode().hex())
+
+
+def t36_freq_word_map():
+    _header("36", "Freq Word Map")
+    txt = _read_text_or_raw(_ask("Input:").strip())
+    for w, c in collections.Counter(re.findall(r"[A-Za-z0-9_]+", txt.lower())).most_common(15):
+        print(f"  {CYAN}{c:>4}{RESET} {w}")
+
+
+def t37_ip_extractor():
+    _header("37", "IP Extractor")
+    txt = _read_text_or_raw(_ask("Input:").strip())
+    for ip in sorted(set(re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", txt))):
+        print(f"  {GREEN}{ip}{RESET}")
+
+
+def t38_email_url_grep():
+    _header("38", "Email & URL Grep")
+    txt = _read_text_or_raw(_ask("Input:").strip())
+    print(f"{YELLOW}Emails:{RESET}", sorted(set(re.findall(r"[\w.+-]+@[\w-]+\.[\w.-]+", txt))))
+    print(f"{CYAN}URLs  :{RESET}", sorted(set(re.findall(r"https?://[^\s<>'\"]+", txt))))
+
+
+def t39_line_slice_x():
+    _header("39", "Line Slice X")
+    fp = _ask("File:").strip()
+    a = int((_ask("Start:").strip() or "1"))
+    b = int((_ask("End:").strip() or "20"))
+    for i, l in enumerate(open(fp, encoding="utf-8", errors="ignore").splitlines(), 1):
+        if a <= i <= b:
+            print(f"  {DIM}{i:4d}{RESET} {l}")
+
+
+def t40_trim_space_x():
+    _header("40", "Trim Space X")
+    fp = _ask("File:").strip()
+    lines = [l.rstrip() for l in open(fp, encoding="utf-8", errors="ignore").splitlines()]
+    open(fp, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+    print(f"{GREEN}{len(lines)}{RESET}")
+
+
+def t41_dns_record_x():
+    _header("41", "DNS Record X")
+    host = _ask("Host:").strip()
+    for ip in sorted({i[4][0] for i in socket.getaddrinfo(host, None)}):
+        print(f"  {GREEN}{ip}{RESET}")
+
+
+def t42_rev_ptr_peek():
+    _header("42", "Reverse PTR Peek")
+    ip = _ask("IP:").strip()
+    try:
+        print(socket.gethostbyaddr(ip)[0])
+    except Exception as e:
+        print(f"{RED}{e}{RESET}")
+
+
+def t43_port_range_scan():
+    _header("43", "Port Range Scan")
+    host = _ask("Host:").strip() or "127.0.0.1"
+    for p in [21, 22, 25, 53, 80, 110, 143, 443, 3000, 5000, 8000, 8080, 8443]:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.settimeout(0.4)
+        if s.connect_ex((host, p)) == 0:
+            print(f"  {GREEN}OPEN {p}{RESET}")
+        s.close()
+
+
+def t44_cidr_host_calc():
+    _header("44", "CIDR Host Calc")
+    pfx = int((_ask("Prefix:").strip() or "24"))
+    print(f"{CYAN}{max(0, (1 << (32 - pfx)) - 2)}{RESET}")
+
+
+def t45_iface_hostname():
+    _header("45", "Hostname Info")
+    print(f"{socket.gethostname()} PID:{os.getpid()}")
+
+
+def t46_env_var_filter():
+    _header("46", "Env Var Filter")
+    q = _ask("Filter:").strip().upper()
+    for k, v in sorted(os.environ.items()):
+        if not q or q in k.upper():
+            print(f"  {CYAN}{k}{RESET}={v[:60]}")
+
+
+def t47_path_audit():
+    _header("47", "PATH Audit")
+    for p in os.environ.get("PATH", "").split(":"):
+        print(f"  {GREEN if os.path.isdir(p) else RED}{p}{RESET}")
+
+
+def t48_disk_stat_x():
+    _header("48", "Disk Stat X")
+    st = os.statvfs(os.path.expanduser("~"))
+    free_mb = (st.f_bavail * st.f_frsize) / (1024 * 1024)
+    print(f"{GREEN}{free_mb:.1f} MB{RESET}")
+
+
+def t49_py_pkg_list():
+    _header("49", "PY Modules")
+    print(f"{sys.version.split()[0]} {len(sys.modules)}")
+
+
+def t50_uptime_clock():
+    _header("50", "UTC & Epoch")
+    now = time.time()
+    print(f"{int(now)} {datetime.datetime.fromtimestamp(now, tz=datetime.timezone.utc).isoformat()}")
+
+
+CATEGORIES = [
+    ("01 Code Forensics", "lint/ast", YELLOW, [
+        ("01", "Dead Flag Hunter", t01_dead_flag_hunter),
+        ("02", "Schema Drift Radar", t02_schema_drift_radar),
+        ("03", "Import Cycle Mapper", t03_import_cycle_mapper),
+        ("04", "Regex Group X-Ray", t04_regex_group_xray),
+        ("05", "Syntax Gate PY", t05_syntax_gate_py),
+    ]),
+    ("02 Network & Payload", "http/tcp", CYAN, [
+        ("06", "Banner Grabber Lite", t06_banner_grabber_lite),
+        ("07", "Redirect Chain X-Ray", t07_redirect_chain_xray),
+        ("08", "Payload Shrinker", t08_payload_shrinker),
+        ("09", "HTTP Status Probe", t09_http_status_probe),
+        ("10", "Latency Ping X", t10_latency_ping_x),
+    ]),
+    ("03 Config & Secrets", "env/jwt", MAGENTA, [
+        ("11", "Entropy Key Scout", t11_entropy_key_scout),
+        ("12", "Env Key Diff", t12_env_key_diff),
+        ("13", "JWT Expiry Check", t13_jwt_expiry_check),
+        ("14", "Secret Noise Meter", t14_secret_noise_meter),
+        ("15", "Dotenv Lint", t15_dotenv_lint),
+    ]),
+    ("04 Repo & Hygiene", "fs/hash", GREEN, [
+        ("16", "Giant Blob Hunt", t16_giant_blob_hunt),
+        ("17", "Duplicate Hash Radar", t17_duplicate_hash_radar),
+        ("18", "Broken Symlink Scan", t18_broken_symlink_scan),
+        ("19", "Line Dedupe Sort", t19_line_dedupe_sort),
+        ("20", "Empty File Sweep", t20_empty_file_sweep),
+    ]),
+    ("05 Web & Headers", "tls/owasp", BLUE, [
+        ("21", "CORS Header Probe", t21_cors_header_probe),
+        ("22", "TLS Cipher Peek", t22_tls_cipher_peek),
+        ("23", "Robots & Sitemap", t23_robots_sitemap_peek),
+        ("24", "Port Knock Sim", t24_port_knock_sim),
+        ("25", "Sec Headers Score", t25_sec_headers_score),
+    ]),
+    ("06 Data & Craft", "fmt/id", RED, [
+        ("26", "ANSI Palette Forge", t26_ansi_palette_forge),
+        ("27", "Slug & ID Forge", t27_slug_id_forge),
+        ("28", "JSON Path Query", t28_json_path_query),
+        ("29", "Base Converter X", t29_base_converter_x),
+        ("30", "UUID Forge", t30_uuid_forge),
+    ]),
+    ("07 Encoding & Crypto", "codec/crc", YELLOW, [
+        ("31", "Base64 X-Ray", t31_b64_xray),
+        ("32", "URL Codec X", t32_url_codec_x),
+        ("33", "Multi Hash X", t33_multi_hash_x),
+        ("34", "CRC Checksum X", t34_crc_checksum_x),
+        ("35", "Hex ASCII Flip", t35_hex_ascii_flip),
+    ]),
+    ("08 Log & Text Ops", "grep/slice", CYAN, [
+        ("36", "Freq Word Map", t36_freq_word_map),
+        ("37", "IP Extractor", t37_ip_extractor),
+        ("38", "Email & URL Grep", t38_email_url_grep),
+        ("39", "Line Slice X", t39_line_slice_x),
+        ("40", "Trim Space X", t40_trim_space_x),
+    ]),
+    ("09 DNS & Socket", "dns/cidr", MAGENTA, [
+        ("41", "DNS Record X", t41_dns_record_x),
+        ("42", "Reverse PTR Peek", t42_rev_ptr_peek),
+        ("43", "Port Range Scan", t43_port_range_scan),
+        ("44", "CIDR Host Calc", t44_cidr_host_calc),
+        ("45", "Hostname Info", t45_iface_hostname),
+    ]),
+    ("10 Termux & Runtime", "env/sys", GREEN, [
+        ("46", "Env Var Filter", t46_env_var_filter),
+        ("47", "PATH Audit", t47_path_audit),
+        ("48", "Disk Stat X", t48_disk_stat_x),
+        ("49", "PY Modules", t49_py_pkg_list),
+        ("50", "UTC & Epoch", t50_uptime_clock),
+    ]),
+]
+
+ALL_TOOLS = {code: fn for _, _, _, items in CATEGORIES for code, _, fn in items}
+TOOL_META = {code: name for _, _, _, items in CATEGORIES for code, name, _ in items}
+
+
+def _cat_block(title, tag, color, items):
+    lines = [f"{color}{BOLD}⛨ {title}{RESET} {DIM}[{tag}]{RESET}"]
+    for i, (code, name, _) in enumerate(items):
+        br = "└─" if i == len(items) - 1 else "├─"
+        lines.append(f"  {DIM}{br}{RESET} {YELLOW}[{code}]{RESET} {name}")
+    lines.append("")
+    return lines
+
+
+def draw_matrix():
+    sys.stdout.write("\033[3J\033[2J\033[H")
+    cols = shutil.get_terminal_size((88, 24)).columns
+    w = min(cols, 88)
+    for line in CODEXBD_LOGO:
+        print(f"{BOLD}{CYAN}{_clip(line, w).center(w)}{RESET}")
+    print(f"{BOLD}{YELLOW}{BRAND.center(w)}{RESET}")
+    print(f"{GREEN}{DEV_NAME}{RESET} {DIM}|{RESET} {CONTACT}")
+    print()
+
+    if cols >= 76:
+        col_w = 43
+        for i in range(0, len(CATEGORIES), 2):
+            left = _cat_block(*CATEGORIES[i])
+            right = _cat_block(*CATEGORIES[i + 1])
+            for r in range(max(len(left), len(right))):
+                l = left[r] if r < len(left) else ""
+                rt = right[r] if r < len(right) else ""
+                print(f"{l}{' ' * max(2, col_w - _vlen(l))}{rt}")
+    else:
+        for cat in CATEGORIES:
+            for l in _cat_block(*cat):
+                print(l)
+    print(f"  {RED}└─ [00] Exit{RESET}")
+
+
+def main():
+    while True:
+        draw_matrix()
+        ch = _ask("01-50/00").strip().lower()
+        if ch in ("0", "00", "exit", "q"):
+            sys.stdout.write("\033[3J\033[2J\033[H\033[0m")
+            sys.stdout.flush()
+            break
+        code = ch.zfill(2) if ch.isdigit() else ch
+        fn = ALL_TOOLS.get(code)
+        if fn:
+            _enter_tool_anim(code, TOOL_META.get(code, "Tool"))
+            try:
+                fn()
+            except Exception as e:
+                print(f"{RED}{e}{RESET}")
+            _ask("Enter")
+
+
+if __name__ == "__main__":
+    main()
 
