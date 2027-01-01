@@ -1,1 +1,3 @@
+# No external packages required.
+# CodexBD-multi-tools runs purely on the Python 3.8+ standard library.
 
